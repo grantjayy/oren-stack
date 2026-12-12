@@ -23,8 +23,9 @@ It is the setup behind Oren, a personal agent that runs more than 25 parallel wo
 
 Oren runs these models today. [docs/defaults.md](docs/defaults.md) has every route with its reasoning level and the reason for it, and [templates/config.yaml](templates/config.yaml) is the base configuration that the setup guide applies.
 
-- **Main model:** Claude Opus 5.5, reasoning `medium`, with the context window capped at 450,000 tokens.
-- **Subagents:** GPT-6.3 Astra, `medium`, through [Codex Pooler](https://github.com/icoretech/codex-pooler), which pools ChatGPT subscriptions. Its window is capped at 272,000 tokens to use fewer subscription tokens.
+- **Main model:** GPT-6.3 Astra, reasoning `high`, through [Codex Pooler](https://github.com/icoretech/codex-pooler), which pools ChatGPT subscriptions. Its window is capped at 272,000 tokens to use fewer subscription tokens.
+- **Subagents:** GPT-6.3 Astra, `medium`, through the same Pooler route.
+- **Claude models:** Opus 5.5 and Fable 5.2 through the Claude subscription, as `/model` aliases, with the window capped at 450,000 tokens.
 - **LCM summaries:** Grok 4.6, `medium`, with a 1,000,000-token window.
 - **Search-query rewrite and thread titles:** `gpt-oss-120b` on Cerebras.
 - **Memory server (Honcho Oren):** Voyage `voyage-4-large` embeddings. Muse Spark 1.2 (`medium`) saves facts from each message. Muse Wonder (`high`) answers only when the agent calls `honcho_reasoning`. Background consolidation uses Muse Spark 1.3 and GPT-6 Luna, both `high`.
@@ -55,10 +56,10 @@ flowchart TB
         skr --> main
         main --> shell
         main --> sub
-        main -. context at 400k .-> lcm
+        main -. context near 240k .-> lcm
     end
 
-    claude[["Claude subscription<br/>Opus 5.5, medium"]]
+    claude[["Claude subscription<br/>Opus 5.5 and Fable 5.2 aliases"]]
     pooler[["Codex Pooler<br/>pool of ChatGPT subscriptions<br/>GPT-6.3 Astra"]]
     grok[["SuperGrok<br/>Grok 4.6, medium"]]
     cerebras[["Cerebras<br/>gpt-oss-120b"]]
@@ -73,7 +74,8 @@ flowchart TB
     honcho --> orouter
     honcho --> voyage
     skr --> voyage
-    main <--> claude
+    main <--> pooler
+    main -. aliases .-> claude
     sub <--> pooler
     lcm --> grok
     fleet -. builds .-> prof
@@ -85,7 +87,7 @@ What happens on one message:
 2. **Search query.** Query expansion asks a small fast model (`gpt-oss-120b` on Cerebras) to rewrite the message into one standalone search query, using the earlier turns.
 3. **Memory.** The memory plugin sends that query to Honcho Oren and gets three things back: recent activity from the profile's other threads, facts that match the query, and observations about the user. It injects them as one block of at most 8,000 characters. No model runs for this step.
 4. **Skills.** The skill resolver uses the same query. Voyage embeddings find candidate skills, Voyage rerank orders them, and a TypeSafe relevance check drops the ones that do not fit. The agent sees only the top few, or none. The SOUL tells it to load a skill before it does the work that the skill covers.
-5. **The turn.** The main model (Claude Opus 5.5) answers with the SOUL, the memory block, the skills and a short tool list. Tools that it rarely needs stay out of the request; it finds them with `tool_search`.
+5. **The turn.** The main model (GPT-6.3 Astra) answers with the SOUL, the memory block, the skills and a short tool list. Tools that it rarely needs stay out of the request; it finds them with `tool_search`.
 6. **Shell.** Every shell command passes dcg first, which blocks destructive commands. rtk then shortens the output before the model reads it.
 7. **Delegation.** Short side tasks go to subagents on GPT-6.3 Astra through Codex Pooler. Long or parallel work goes to Kanban workers: other Hermes profiles that run in the background.
 8. **After the turn.** The memory plugin writes the turn to Honcho. Honcho saves facts from it in the background with Muse Spark through OpenRouter, and from time to time merges and checks those facts (a "dream").

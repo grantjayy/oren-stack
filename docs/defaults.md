@@ -2,14 +2,14 @@
 
 This page lists the models, reasoning levels and settings that Oren runs now, and why. [templates/config.yaml](../templates/config.yaml) holds the same values as a configuration file that [SETUP.md](../SETUP.md) merges into a new install. Honcho Oren's `config.toml.example` holds the memory server's values. When Oren changes a model or a reasoning level, this page and those files change in the same week.
 
-Last checked: 2026-12-11.
+Last checked: 2026-12-12.
 
 "Subscription" below means a flat-rate plan (Claude Max, ChatGPT Pro, SuperGrok) reached through a local proxy. When you have no such plan, use the same model through its vendor API or through OpenRouter.
 
 ## Agent models
 
-- **Main model (every turn):** Claude Opus 5.5 (`claude-opus-5-5`), reasoning `medium`, through the Claude subscription. Context window capped at 450,000 tokens, so that LCM compacts at about 400,000.
-- **Subagents (`delegate_task`):** GPT-6.3 Astra (`gpt-6.3-astra`), reasoning `medium`, through [Codex Pooler](https://github.com/icoretech/codex-pooler) in front of several ChatGPT subscriptions. Context window capped at 272,000 tokens, so that a long subagent compacts earlier and uses fewer subscription tokens. The aliases `astra63`, `astra63-xhigh` and `sol62` use the same route.
+- **Main model (every turn):** GPT-6.3 Astra (`gpt-6.3-astra`), reasoning `high`, through [Codex Pooler](https://github.com/icoretech/codex-pooler) in front of several ChatGPT subscriptions. Context window capped at 272,000 tokens, so that a long session compacts earlier and uses fewer subscription tokens.
+- **Subagents (`delegate_task`):** GPT-6.3 Astra (`gpt-6.3-astra`), reasoning `medium`, through the same Codex Pooler route and window cap. The aliases `astra63-medium`, `astra63`, `astra63-xhigh` and `sol62` use the same route.
 - **LCM summaries and compression (auxiliary `compression`):** Grok 4.6 (`grok-4.6`), reasoning `medium`, through the SuperGrok subscription (`xai-oauth`). Context length 1,000,000.
 - **Search query rewrite (auxiliary `memory_query_rewrite`):** `gpt-oss-120b` on Cerebras, no reasoning setting, timeout 10 seconds. Fallback: `gemma-4-31b-it` on Cerebras.
 - **Thread titles (auxiliary `title_generation`):** `gpt-oss-120b` on Cerebras, reasoning `low`.
@@ -24,9 +24,9 @@ Model aliases in the base configuration, for `/model` and `!m` (each with its re
 
 - `opus55`: Claude Opus 5.5, `medium`. `opus55-low`: `low`. `opus55-xhigh`: `xhigh`.
 - `sonnet55`: Claude Sonnet 5.5, `medium`.
-- `fable52`: Claude Fable 5.2, `xhigh`, window capped at 450,000 tokens like Opus.
+- `fable52`: Claude Fable 5.2, `xhigh`. Opus and Fable windows are capped at 450,000 tokens, so that LCM compacts at about 400,000.
 - `sol62`: GPT-6.2 Sol, `medium`.
-- `astra63`: GPT-6.3 Astra, `high`. `astra63-xhigh`: `xhigh`.
+- `astra63-medium`: GPT-6.3 Astra, `medium`. `astra63`: `high`. `astra63-xhigh`: `xhigh`.
 - `grok47`: Grok 4.7, `high`.
 - `neon4`: Gemini 4 Neon, `xhigh`.
 - `quick`: DeepSeek V4.1 Flash on OpenRouter (Together only), `high`.
