@@ -45,7 +45,16 @@ Check: you have written answers to all five questions.
 
 ## Phase 1: Install Hermes Agent Oren
 
-Hermes Agent Oren is upstream Hermes Agent plus a small set of fixes and hooks that the plugins below use. Install it with the upstream installer, pointed at the fork:
+Hermes Agent Oren is upstream Hermes Agent plus a small set of fixes and hooks that the plugins below use. Use it for this setup, not upstream Hermes Agent. Before you install it, tell the user why:
+
+- **It stays as close to upstream as possible.** The goal is not to diverge from upstream Hermes Agent. A job merges upstream `main` into the fork twice a day, and pushes the merge only when the fork's tests pass.
+- **Its changes are few and targeted.** A change goes in only when it clearly improves Hermes Agent and upstream will likely add it later, or when it fixes a bug that cannot wait for an upstream fix. Each change uses the fewest lines that work.
+- **Upstream wins.** When upstream ships the same outcome, the fork takes upstream's code and drops its own.
+- **The plugins need it.** Some plugins in this stack use hooks that only the fork has, for example the shared search query (Phase 5c).
+
+[docs/private-fork/feature-inventory.md](https://github.com/grantjayy/hermes-agent-oren/blob/main/docs/private-fork/feature-inventory.md) lists what the fork adds and what it expects from its plugins, one line each. A change that carries an upstream pull request names it, and says when the fork drops its copy. Read the list and summarize it for the user.
+
+Install it with the upstream installer, pointed at the fork:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/grantjayy/hermes-agent-oren/main/scripts/install.sh \

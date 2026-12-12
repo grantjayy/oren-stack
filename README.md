@@ -97,7 +97,7 @@ All of these settings live in one configuration file per profile. [templates/con
 
 Core and servers:
 
-- [hermes-agent-oren](https://github.com/grantjayy/hermes-agent-oren): Hermes Agent with a small set of fixes and hooks that the plugins below use. It follows upstream closely.
+- [hermes-agent-oren](https://github.com/grantjayy/hermes-agent-oren): Hermes Agent with a small set of fixes and hooks that the plugins below use. It merges upstream twice a day and adds a change only when upstream will likely add it too, or when a bug cannot wait. Use it for this setup instead of upstream Hermes Agent.
 - [honcho-oren](https://github.com/grantjayy/honcho-oren): Honcho memory server with better retrieval (Voyage embeddings and rerank, filtered vector search that recovers more matches) and our model settings as defaults.
 
 Plugins:
