@@ -9,7 +9,7 @@ Last checked: 2026-12-11.
 ## Agent models
 
 - **Main model (every turn):** Claude Opus 5.5 (`claude-opus-5-5`), reasoning `medium`, through the Claude subscription. Context window capped at 450,000 tokens, so that LCM compacts at about 400,000.
-- **Subagents (`delegate_task`):** GPT-6.2 Sol (`gpt-6.2-sol`), reasoning `medium`, through the ChatGPT subscription (Codex Pooler). Fallback: the same model on a second key.
+- **Subagents (`delegate_task`):** GPT-6.3 Astra (`gpt-6.3-astra`), reasoning `medium`, through the ChatGPT subscription (Codex Pooler).
 - **LCM summaries and compression (auxiliary `compression`):** Grok 4.6 (`grok-4.6`), reasoning `medium`, through the SuperGrok subscription (`xai-oauth`). Context length 1,000,000.
 - **Search query rewrite (auxiliary `memory_query_rewrite`):** `gpt-oss-120b` on Cerebras, no reasoning setting, timeout 10 seconds. Fallback: `gemma-4-31b-it` on Cerebras.
 - **Thread titles (auxiliary `title_generation`):** `gpt-oss-120b` on Cerebras, reasoning `low`.
