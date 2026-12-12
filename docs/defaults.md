@@ -9,7 +9,7 @@ Last checked: 2026-12-11.
 ## Agent models
 
 - **Main model (every turn):** Claude Opus 5.5 (`claude-opus-5-5`), reasoning `medium`, through the Claude subscription. Context window capped at 450,000 tokens, so that LCM compacts at about 400,000.
-- **Subagents (`delegate_task`):** GPT-6.3 Astra (`gpt-6.3-astra`), reasoning `medium`, through the ChatGPT subscription (Codex Pooler).
+- **Subagents (`delegate_task`):** GPT-6.3 Astra (`gpt-6.3-astra`), reasoning `medium`, through [Codex Pooler](https://github.com/icoretech/codex-pooler) in front of several ChatGPT subscriptions. Context window capped at 272,000 tokens, so that a long subagent compacts earlier and uses fewer subscription tokens. The aliases `astra63`, `astra63-xhigh` and `sol62` use the same route.
 - **LCM summaries and compression (auxiliary `compression`):** Grok 4.6 (`grok-4.6`), reasoning `medium`, through the SuperGrok subscription (`xai-oauth`). Context length 1,000,000.
 - **Search query rewrite (auxiliary `memory_query_rewrite`):** `gpt-oss-120b` on Cerebras, no reasoning setting, timeout 10 seconds. Fallback: `gemma-4-31b-it` on Cerebras.
 - **Thread titles (auxiliary `title_generation`):** `gpt-oss-120b` on Cerebras, reasoning `low`.
@@ -24,7 +24,7 @@ Model aliases in the base configuration, for `/model` and `!m` (each with its re
 
 - `opus55`: Claude Opus 5.5, `medium`. `opus55-low`: `low`. `opus55-xhigh`: `xhigh`.
 - `sonnet55`: Claude Sonnet 5.5, `medium`.
-- `fable52`: Claude Fable 5.2, `xhigh`.
+- `fable52`: Claude Fable 5.2, `xhigh`, window capped at 450,000 tokens like Opus.
 - `sol62`: GPT-6.2 Sol, `medium`.
 - `astra63`: GPT-6.3 Astra, `high`. `astra63-xhigh`: `xhigh`.
 - `grok47`: Grok 4.7, `high`.

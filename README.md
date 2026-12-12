@@ -24,7 +24,7 @@ It is the setup behind Oren, a personal agent that runs more than 25 parallel wo
 Oren runs these models today. [docs/defaults.md](docs/defaults.md) has every route with its reasoning level and the reason for it, and [templates/config.yaml](templates/config.yaml) is the base configuration that the setup guide applies.
 
 - **Main model:** Claude Opus 5.5, reasoning `medium`, with the context window capped at 450,000 tokens.
-- **Subagents:** GPT-6.3 Astra, `medium`.
+- **Subagents:** GPT-6.3 Astra, `medium`, through [Codex Pooler](https://github.com/icoretech/codex-pooler), which pools ChatGPT subscriptions. Its window is capped at 272,000 tokens to use fewer subscription tokens.
 - **LCM summaries:** Grok 4.6, `medium`, with a 1,000,000-token window.
 - **Search-query rewrite and thread titles:** `gpt-oss-120b` on Cerebras.
 - **Memory server (Honcho Oren):** Voyage `voyage-4-large` embeddings. Muse Spark 1.2 (`medium`) saves facts from each message. Muse Wonder (`high`) answers only when the agent calls `honcho_reasoning`. Background consolidation uses Muse Spark 1.3 and GPT-6 Luna, both `high`.
@@ -40,32 +40,58 @@ flowchart TB
 
     subgraph gw[Hermes Agent Oren gateway]
         direction TB
-        prof["Profiles: one per area of life<br/>(personal, work, side projects)<br/>same SOUL and settings, separate memory"]
-        turn["Each turn"]
-        qx["Query expansion<br/>one shared search query"]
-        mem["Honcho memory plugin<br/>one budgeted memory block"]
-        skr["Skill resolver<br/>top skills for this message"]
-        lcm["LCM<br/>lossless long-session context"]
-        ts["Tool search<br/>rare tools on demand"]
-        shell["Shell: dcg guard + rtk filter"]
-        prof --> turn
-        turn --> qx
+        prof["Profile for this channel<br/>SOUL, settings, memory lane"]
+        qx["Query expansion<br/>one search query"]
+        mem["Memory plugin<br/>one memory block"]
+        skr["Skill resolver<br/>top skills or none"]
+        main["Main model turn<br/>SOUL + memory + skills<br/>+ short tool list"]
+        shell["Shell: dcg blocks, rtk shortens"]
+        lcm["LCM<br/>summarizes old turns"]
+        sub["Subagents and Kanban workers"]
+        prof --> qx
         qx --> mem
         qx --> skr
-        turn --> lcm
-        turn --> ts
-        turn --> shell
+        mem --> main
+        skr --> main
+        main --> shell
+        main --> sub
+        main -. context at 400k .-> lcm
     end
 
-    honcho[("Honcho Oren<br/>self-hosted memory server")]
-    models[["Model providers<br/>subscriptions and APIs"]]
-    fleet["Fleet compiler<br/>one source for every profile's<br/>config.yaml and SOUL.md"]
+    claude[["Claude subscription<br/>Opus 5.5, medium"]]
+    pooler[["Codex Pooler<br/>pool of ChatGPT subscriptions<br/>GPT-6.3 Astra"]]
+    grok[["SuperGrok<br/>Grok 4.6, medium"]]
+    cerebras[["Cerebras<br/>gpt-oss-120b"]]
+    voyage[["Voyage + TypeSafe<br/>embeddings, rerank, relevance check"]]
+    honcho[("Honcho Oren<br/>memory server")]
+    orouter[["OpenRouter<br/>Muse models for memory"]]
+    fleet["Fleet compiler (optional)<br/>builds each profile's<br/>config.yaml and SOUL.md"]
 
     you --> prof
+    qx --> cerebras
     mem <--> honcho
-    turn <--> models
+    honcho --> orouter
+    honcho --> voyage
+    skr --> voyage
+    main <--> claude
+    sub <--> pooler
+    lcm --> grok
     fleet -. builds .-> prof
 ```
+
+What happens on one message:
+
+1. **Profile.** The gateway picks the profile for the channel (`gateway.profile_routes`). The profile sets the SOUL, the settings and the memory lane.
+2. **Search query.** Query expansion asks a small fast model (`gpt-oss-120b` on Cerebras) to rewrite the message into one standalone search query, using the earlier turns.
+3. **Memory.** The memory plugin sends that query to Honcho Oren and gets three things back: recent activity from the profile's other threads, facts that match the query, and observations about the user. It injects them as one block of at most 8,000 characters. No model runs for this step.
+4. **Skills.** The skill resolver uses the same query. Voyage embeddings find candidate skills, Voyage rerank orders them, and a TypeSafe relevance check drops the ones that do not fit. The agent sees only the top few, or none. The SOUL tells it to load a skill before it does the work that the skill covers.
+5. **The turn.** The main model (Claude Opus 5.5) answers with the SOUL, the memory block, the skills and a short tool list. Tools that it rarely needs stay out of the request; it finds them with `tool_search`.
+6. **Shell.** Every shell command passes dcg first, which blocks destructive commands. rtk then shortens the output before the model reads it.
+7. **Delegation.** Short side tasks go to subagents on GPT-6.3 Astra through Codex Pooler. Long or parallel work goes to Kanban workers: other Hermes profiles that run in the background.
+8. **After the turn.** The memory plugin writes the turn to Honcho. Honcho saves facts from it in the background with Muse Spark through OpenRouter, and from time to time merges and checks those facts (a "dream").
+9. **Long threads.** When a thread reaches about 400,000 tokens, LCM summarizes the oldest turns with Grok 4.6 into a searchable tree. The agent can expand any summary back to the exact messages.
+
+All of these settings live in one configuration file per profile. [templates/config.yaml](templates/config.yaml) is Oren's base file. With many profiles or machines, the fleet compiler builds every profile's file and SOUL from one set of layered sources.
 
 ## The pieces
 
@@ -91,6 +117,7 @@ Tools:
 - [hermes-fleet-compiler](https://github.com/grantjayy/hermes-fleet-compiler): builds every profile's configuration and SOUL from one set of files.
 - [dcg](https://github.com/Dicklesworthstone/destructive_command_guard): blocks destructive shell commands.
 - [rtk](https://github.com/rtk-ai/rtk): shortens command output before the model reads it.
+- [Codex Pooler](https://github.com/icoretech/codex-pooler): one endpoint and key for a pool of ChatGPT subscriptions. Oren sends all its GPT traffic through it.
 
 Optional:
 

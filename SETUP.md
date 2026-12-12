@@ -34,7 +34,7 @@ Ask the user:
 2. Which areas of life get their own profile? Suggest one profile per area where the work rarely overlaps, for example `default` (personal), `work`, and `projects`. Each profile gets separate memory, so recalled memory stays on topic. Keep the number small. See [docs/profiles-and-machines.md](docs/profiles-and-machines.md).
 3. Which of these they have. Each one decides a model route in Phase 2b:
    - A Claude Pro or Max subscription (Oren's main model).
-   - A ChatGPT Plus or Pro subscription (Oren's subagents and images).
+   - One or more ChatGPT Plus or Pro subscriptions (Oren's subagents and images). Oren pools several through Codex Pooler (Phase 2c).
    - A SuperGrok subscription (Oren's LCM summaries and X search).
    - An OpenRouter key: the pay-as-you-go replacement for each subscription above. The memory server needs it too.
    - Keys for Cerebras, Voyage AI, TypeSafe, Exa, Firecrawl, xAI, OpenAI and Gemini. Each later phase says which feature needs which key.
@@ -77,10 +77,24 @@ Check: `hermes --version` prints a version.
 The template uses Oren's providers. For each route below, keep Oren's choice when the user has that account. Otherwise use the replacement. When the user has neither, remove the route's section, so that Hermes uses its default and nothing tries to sign in with a missing key. Tell the user each change.
 
 - **Main model** (`model`, `model_overrides`, aliases `opus55`, `opus55-low`, `opus55-xhigh`, `sonnet55`, `fable52`). Oren: Claude Opus 5.5 at `medium` through the Claude subscription. Install the upstream plugin [claude-subscription-directsdk](https://github.com/NousResearch/hermes-official-plugins/tree/main/claude-subscription-directsdk) as its README says. It needs the Claude Code CLI, logged in. Replacement: `hermes config set OPENROUTER_API_KEY <key>`, then `model.provider openrouter` and `model.default anthropic/claude-opus-5.5`. Move the 450,000-token cap to `model_overrides.openrouter` for `anthropic/claude-opus-5.5`. Point the aliases at `openrouter` with `anthropic/claude-opus-5.5` and `anthropic/claude-sonnet-5.5`, and remove `fable52`.
-- **Subagents and images** (`delegation`, `image_gen`, aliases `astra63`, `astra63-xhigh`, `sol62`). Oren: GPT-6.3 Astra at `medium` through the ChatGPT subscription. Sign in with `hermes auth add openai-codex --type oauth --no-browser`, and give the user the link and code that it prints. Replacement: `delegation.provider openrouter` and `delegation.model openai/gpt-6.3-astra`, and the aliases on `openrouter` with `openai/gpt-6.3-astra` and `openai/gpt-6.2-sol`. Without the subscription, remove `image_gen`.
+- **Subagents** (`delegation`, `providers.codex-pooler`, aliases `astra63`, `astra63-xhigh`, `sol62`). Oren: GPT-6.3 Astra at `medium` through Codex Pooler, which pools ChatGPT subscriptions (Phase 2c). With one ChatGPT account and no Pooler: set `delegation.provider` and the three aliases to `openai-codex`. With no ChatGPT account: `delegation.provider openrouter` and `delegation.model openai/gpt-6.3-astra`, the aliases on `openrouter` with `openai/gpt-6.3-astra` and `openai/gpt-6.2-sol`. Without the Pooler, remove `providers.codex-pooler` and its `model_overrides` entries.
+- **Images** (`image_gen`). Oren: `gpt-image-2-high` through the ChatGPT subscription, signed in directly. Sign in with `hermes auth add openai-codex --type oauth --no-browser`, and give the user the link and code that it prints. Without a ChatGPT account, remove `image_gen`.
 - **LCM summaries, X search and Grok** (`auxiliary.compression`, `x_search`, alias `grok47`). Oren: Grok 4.6 at `medium` for summaries and Grok 4.7 at `high` for X search, through the SuperGrok subscription. Sign in with `hermes auth add xai-oauth --type oauth --no-browser`. Replacement: `auxiliary.compression.provider openrouter` and `auxiliary.compression.model x-ai/grok-4.6`, the alias on `openrouter` with `x-ai/grok-4.7`, and remove `x_search`.
 - **Thread titles and the search-query rewrite** (`auxiliary.title_generation`, and the default route `auxiliary.memory_query_rewrite`). Oren: `gpt-oss-120b` on Cerebras. Needs `CEREBRAS_API_KEY`. Replacement: set both routes to provider `openrouter` and model `openai/gpt-oss-120b`, and remove `title_generation.base_url`.
 - **Video** (`video_gen`): needs `XAI_API_KEY`. **Web search and extract** (`web`): needs `EXA_API_KEY` and `FIRECRAWL_API_KEY`. **Speech** (`tts`): needs `OPENAI_API_KEY`. **Alias `neon4`**: needs `GEMINI_API_KEY`, or point it at `openrouter` with `google/gemini-4-neon`. **Alias `quick`**: needs `OPENROUTER_API_KEY`.
+
+### 2c. Codex Pooler (for ChatGPT subscriptions)
+
+[Codex Pooler](https://github.com/icoretech/codex-pooler) is a self-hosted gateway. It holds the logins of one or more ChatGPT subscriptions and gives Hermes one API key and one endpoint. It picks an account with quota for each request, keeps a session on one account so the prompt cache works, and logs usage without storing prompts. Oren sends all its GPT traffic through it. Set it up when the user has a ChatGPT subscription and an always-on machine with Docker. With one account it still isolates the login; with several it adds their quotas together.
+
+1. Deploy it with Docker Compose as its README says, on an always-on machine. Each Hermes machine must reach it: on the same machine at `http://localhost:4000/v1`, or over a private network.
+2. In its web console, add each ChatGPT account, create a Pool, and create a Pool API key for Hermes.
+3. `hermes config set CODEX_POOLER_API_KEY <pool key>`. If the address differs, `hermes config set providers.codex-pooler.base_url <address>/v1`.
+4. Make the Pooler the only program that holds each account's ChatGPT login. A second login on the same account (for example the Codex CLI's own `codex login`) refreshes the same tokens, and the two log each other out. Point other tools, such as the Codex CLI, at the Pooler with their own Pool keys. The base configuration sets `auth.adopt_external_logins: false` so Hermes does not borrow those logins either.
+
+Check: `hermes chat -q 'Reply with exactly: OK' --oneshot --provider codex-pooler -m gpt-6.3-astra` answers `OK`, and the Pooler's request log shows the request from `Hermes-Agent`.
+
+### 2d. Approvals
 
 With `approvals.mode: off`, Hermes does not stop to ask before a risky command. Phase 3 installs dcg, which blocks destructive shell commands instead. Tell the user. If they want the approval prompts, remove the `approvals` section.
 
