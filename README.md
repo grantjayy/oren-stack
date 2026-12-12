@@ -19,6 +19,19 @@ It is the setup behind Oren, a personal agent that runs more than 25 parallel wo
 7. **One configuration for many profiles on many machines.** A small compiler builds every profile's `config.yaml` and `SOUL.md` from one set of layered files.
 8. **One SOUL that makes the agent an operator.** The agent owns the outcome, plans before it builds, asks only for real decisions, and writes short, plain messages.
 
+## Models and settings
+
+Oren runs these models today. [docs/defaults.md](docs/defaults.md) has every route with its reasoning level and the reason for it, and [templates/config.yaml](templates/config.yaml) is the base configuration that the setup guide applies.
+
+- **Main model:** Claude Opus 5.5, reasoning `medium`, with the context window capped at 450,000 tokens.
+- **Subagents:** GPT-6.3 Astra, `medium`.
+- **LCM summaries:** Grok 4.6, `medium`, with a 1,000,000-token window.
+- **Search-query rewrite and thread titles:** `gpt-oss-120b` on Cerebras.
+- **Memory server (Honcho Oren):** Voyage `voyage-4-large` embeddings. Muse Spark 1.2 (`medium`) saves facts from each message. Muse Wonder (`high`) answers only when the agent calls `honcho_reasoning`. Background consolidation uses Muse Spark 1.3 and GPT-6 Luna, both `high`.
+- **Skill resolver:** Voyage `voyage-4-large` embeddings and `rerank-2.5`, then a TypeSafe `jev` relevance check.
+
+Each subscription route (Claude, ChatGPT, SuperGrok) has a pay-as-you-go replacement on OpenRouter. The setup guide picks one for each account that you do not have.
+
 ## How it fits together
 
 ```mermaid
@@ -87,6 +100,7 @@ Optional:
 
 - [SETUP.md](SETUP.md): step-by-step setup for your agent.
 - [docs/defaults.md](docs/defaults.md): the models, reasoning levels and settings that Oren runs today.
+- [templates/config.yaml](templates/config.yaml): Oren's base Hermes configuration, without personal data.
 - [docs/profiles-and-machines.md](docs/profiles-and-machines.md): profiles, gateways and machines.
 - [docs/memory-cost.md](docs/memory-cost.md): why Honcho can cost a lot, and how to keep it cheap.
 - [docs/fleet-and-soul.md](docs/fleet-and-soul.md): the fleet compiler and the SOUL template.

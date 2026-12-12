@@ -1,6 +1,6 @@
 # Defaults: what Oren runs today
 
-This page lists the models, reasoning levels and settings that Oren runs now. The setup guide and the example configurations use these values as their defaults. When Oren changes a model or a reasoning level, this page changes in the same week.
+This page lists the models, reasoning levels and settings that Oren runs now, and why. [templates/config.yaml](../templates/config.yaml) holds the same values as a configuration file that [SETUP.md](../SETUP.md) merges into a new install. Honcho Oren's `config.toml.example` holds the memory server's values. When Oren changes a model or a reasoning level, this page and those files change in the same week.
 
 Last checked: 2026-12-11.
 
@@ -20,17 +20,16 @@ Last checked: 2026-12-11.
 - **Speech to text:** Parakeet TDT 0.6B v2, local, on the CPU.
 - **Web search and extract:** Exa for search, Firecrawl for extract.
 
-Model aliases that Oren keeps for `/model` and `!m` (each with its reasoning level):
+Model aliases in the base configuration, for `/model` and `!m` (each with its reasoning level):
 
 - `opus55`: Claude Opus 5.5, `medium`. `opus55-low`: `low`. `opus55-xhigh`: `xhigh`.
 - `sonnet55`: Claude Sonnet 5.5, `medium`.
 - `fable52`: Claude Fable 5.2, `xhigh`.
 - `sol62`: GPT-6.2 Sol, `medium`.
-- `astra62`: GPT-6.2 Astra, `high`. `astra62-xhigh`: `xhigh`.
 - `astra63`: GPT-6.3 Astra, `high`. `astra63-xhigh`: `xhigh`.
 - `grok47`: Grok 4.7, `high`.
 - `neon4`: Gemini 4 Neon, `xhigh`.
-- `quick`: DeepSeek V4.1 Flash, `high`.
+- `quick`: DeepSeek V4.1 Flash on OpenRouter (Together only), `high`.
 
 ## Memory server (Honcho Oren)
 
@@ -78,4 +77,4 @@ The exact file is `config.toml.example` in [honcho-oren](https://github.com/gran
 
 ## For maintainers: keep this page current
 
-When you change a model, a provider or a reasoning level for the main agent, a subagent route, an auxiliary route, LCM, the skill resolver, or Honcho, update this page and the matching example configuration in the same change. Update the "Last checked" date.
+When you change a model, a provider or a reasoning level for the main agent, a subagent route, an auxiliary route, LCM, the skill resolver, or Honcho, update this page and the matching example configuration in the same change: `templates/config.yaml` for Hermes, or `config.toml.example` in Honcho Oren for the memory server. Update the "Last checked" date in each.

@@ -1,0 +1,312 @@
+# Oren Stack base configuration for Hermes Agent Oren.
+#
+# These are the settings that Oren runs every day, without personal data. Keys that this file
+# does not name keep Hermes' defaults. SETUP.md Phase 2 merges this file into a profile's
+# config.yaml, then adapts each model route to the providers that the user has.
+# docs/defaults.md explains each model choice. Last checked: 2026-12-11.
+#
+# Providers used below, and what to use without them:
+#   claude-subscription-directsdk-experimental  Claude Pro/Max subscription (upstream plugin).
+#                                                Without it: openrouter, anthropic/claude-opus-5.5.
+#   openai-codex                                ChatGPT subscription. Without it: openrouter, openai/<model>.
+#   xai-oauth                                   SuperGrok subscription. Without it: openrouter, x-ai/<model>.
+#   custom:cerebras                             Cerebras API key (CEREBRAS_API_KEY).
+
+# ── Main model: every turn ──────────────────────────────────────────────────────────────
+model:
+  provider: claude-subscription-directsdk-experimental
+  default: claude-opus-5-5
+
+agent:
+  reasoning_effort: medium
+  # A turn may run for up to 8 hours (long builds and research).
+  gateway_timeout: 28800
+  restart_drain_timeout: 180
+  # The agent works in the thread it was asked in: no messages to other chats, no clarify pop-ups.
+  disabled_toolsets: [messaging, clarify]
+  reasoning_overrides:
+    grok-4.7: xhigh
+    deepseek/deepseek-v4.1-flash: high
+
+# Cap the main model's window at 450,000 tokens, so that LCM compacts at about 400,000.
+# On OpenRouter, add the same value under openrouter: anthropic/claude-opus-5.5.
+model_overrides:
+  claude-subscription-directsdk-experimental:
+    claude-opus-5-5:
+      context_window: 450000
+
+providers:
+  claude-subscription-directsdk-experimental:
+    # A long Claude call is not stale until 15 minutes pass without output.
+    stale_timeout_seconds: 900
+  cerebras:
+    name: Cerebras
+    base_url: https://api.cerebras.ai/v1
+    api_mode: chat_completions
+    key_env: CEREBRAS_API_KEY
+    default_model: zai-glm-4.7
+  # The `quick` alias: a fast model through one OpenRouter provider.
+  quick-together:
+    name: Quick Together via OpenRouter
+    base_url: https://openrouter.ai/api/v1
+    api_mode: chat_completions
+    key_env: OPENROUTER_API_KEY
+    default_model: deepseek/deepseek-v4.1-flash
+    extra_body:
+      provider:
+        only: [together]
+        allow_fallbacks: false
+      reasoning:
+        effort: high
+
+# Models for /model <alias> and !m <alias> <prompt>, each with its reasoning level.
+model_aliases:
+  opus55: {model: claude-opus-5-5, provider: claude-subscription-directsdk-experimental, reasoning_effort: medium}
+  opus55-low: {model: claude-opus-5-5, provider: claude-subscription-directsdk-experimental, reasoning_effort: low}
+  opus55-xhigh: {model: claude-opus-5-5, provider: claude-subscription-directsdk-experimental, reasoning_effort: xhigh}
+  sonnet55: {model: claude-sonnet-5-5, provider: claude-subscription-directsdk-experimental, reasoning_effort: medium}
+  fable52: {model: claude-fable-5-2, provider: claude-subscription-directsdk-experimental, reasoning_effort: xhigh}
+  astra63: {model: gpt-6.3-astra, provider: openai-codex, reasoning_effort: high}
+  astra63-xhigh: {model: gpt-6.3-astra, provider: openai-codex, reasoning_effort: xhigh}
+  sol62: {model: gpt-6.2-sol, provider: openai-codex, reasoning_effort: medium}
+  grok47: {model: grok-4.7, provider: xai-oauth, reasoning_effort: high}
+  neon4: {model: gemini-4-neon, provider: gemini, reasoning_effort: xhigh}
+  quick: {model: deepseek/deepseek-v4.1-flash, provider: "custom:quick-together", reasoning_effort: high}
+
+# ── Subagents (delegate_task) ───────────────────────────────────────────────────────────
+delegation:
+  provider: openai-codex
+  model: gpt-6.3-astra
+  reasoning_effort: medium
+  child_timeout_seconds: 3600
+  orchestrator_enabled: false
+  fallback_providers: []
+
+# ── Background model routes ─────────────────────────────────────────────────────────────
+auxiliary:
+  # LCM summaries and compaction: a fast model with a 1,000,000-token window.
+  compression:
+    provider: xai-oauth
+    model: grok-4.6
+    context_length: 1000000
+    extra_body:
+      reasoning_effort: medium
+  title_generation:
+    provider: "custom:cerebras"
+    model: gpt-oss-120b
+    base_url: https://api.cerebras.ai/v1
+    extra_body:
+      reasoning_effort: low
+  # The search-query rewrite (memory_query_rewrite) keeps its default: gpt-oss-120b on Cerebras.
+  background_review:
+    timeout: 180
+    no_progress_timeout: 180
+  triage_specifier:
+    timeout: 180
+    no_progress_timeout: 180
+  curator:
+    no_progress_timeout: 180
+  kanban_decomposer:
+    no_progress_timeout: 180
+  moa_aggregator:
+    no_progress_timeout: 180
+  moa_reference:
+    no_progress_timeout: 180
+
+# ── Long sessions (hermes-lcm) ──────────────────────────────────────────────────────────
+context:
+  engine: lcm
+lcm:
+  # 400,000 of 450,000 tokens. For another window, use 0.88.
+  context_threshold: 0.8823529412
+  summary_reasoning_effort: medium
+  expansion_reasoning_effort: medium
+compression:
+  max_attempts: 10
+  context_timeout_seconds: 900
+  hygiene_timeout_seconds: 100
+
+# ── Memory (hermes-honcho-memory and Honcho Oren) ───────────────────────────────────────
+memory:
+  provider: hermes-honcho-memory
+  memory_char_limit: 8000
+hermes-honcho-memory:
+  base_url: http://localhost:8000
+  workspace_id: hermes
+  timeout: 8
+  reasoning_level: low
+  # One name for the user, so that Discord, Slack and the terminal share one memory of them:
+  # user_peer_id: <the user's first name, letters, digits, - and _ only>
+
+# ── A short tool list ───────────────────────────────────────────────────────────────────
+tools:
+  connectors:
+    enabled: false
+  tool_search:
+    listing_max_tokens: 1000
+    # Kept out of each request. The agent finds them with tool_search when it needs them.
+    defer:
+      - computer_use
+      - session_search
+      - image_generate
+      - todo_list
+      - process_manage
+      - cronjob_manage
+      - drive_preview
+      - gui_tour
+      - desktop_preview
+      - annotate_preview
+      - show_tip
+      - desktop_project
+      - close_terminal
+      - apply_layout
+      - read_terminal
+      - read_window_below
+      - focus_pane
+      - kanban_create
+      - kanban_complete
+      - kanban_request_review
+      - kanban_block
+      - kanban_list
+      - kanban_attach
+      - kanban_attach_url
+      - kanban_request_changes
+      - kanban_show
+      - kanban_heartbeat
+      - kanban_comment
+      - kanban_link
+      - kanban_unblock
+      - kanban_attachments
+      - browser_vault_list
+      - browser_vault_save_login
+      - browser_vault_fill
+      - browser_vault_enter_code
+      - browser_vault_unlock
+      - browser_exec
+      - text_to_speech
+      - skill_manage
+      - skills_list
+      - memory
+      - vision_analyze
+      - delegate_task
+      - honcho_conclude
+      - honcho_reasoning
+      - honcho_search
+      - honcho_profile
+      - honcho_context
+      - lcm_compile_evidence
+      - lcm_compute
+      - lcm_describe
+      - lcm_doctor
+      - lcm_evidence_pack
+      - lcm_expand
+      - lcm_expand_query
+      - lcm_grep
+      - lcm_inspect
+      - lcm_load_session
+      - lcm_query_state
+      - lcm_recall
+      - lcm_recent
+      - lcm_retrieve
+      - lcm_status
+    # Groups that the deferred listing names, so the agent knows they exist.
+    listing_groups:
+      - lcm
+      - hermes-honcho-memory
+      - kanban
+      - delegation
+      - session_search
+      - memory
+      - web
+      - vision
+      - skills
+      - terminal
+      - browser_credentials
+      - browser
+toolsets: [hermes-cli, kanban]
+
+# ── Chat behavior ───────────────────────────────────────────────────────────────────────
+display:
+  # A message sent while the agent works steers the current turn.
+  busy_input_mode: steer
+  memory_notifications: 'off'
+  show_reasoning: false
+  streaming: true
+  runtime_footer:
+    enabled: true
+    fields: [latency, model, context_pct]
+  platforms:
+    # Only final replies post on Discord and Slack.
+    discord:
+      tool_progress: false
+    slack:
+      tool_progress: false
+    telegram:
+      tool_progress: all
+streaming:
+  fresh_final_after_seconds: 60.0
+group_sessions_per_user: true
+discord:
+  # For a private server where every message is for the agent.
+  require_mention: false
+  server_actions: [channel_info, create_thread, rename_thread]
+  thread_auto_archive_duration: 10080
+  websocket_max_latency_seconds: 90
+slack:
+  strict_mention: true
+telegram:
+  require_mention: true
+  extra:
+    rich_messages: true
+
+# ── Safety and housekeeping ─────────────────────────────────────────────────────────────
+approvals:
+  # dcg (SETUP.md Phase 3) blocks destructive shell commands, so Hermes does not stop to ask.
+  mode: 'off'
+  cron_mode: approve
+  destructive_slash_confirm: false
+  mcp_reload_confirm: false
+prompt_caching:
+  cache_ttl: 1h
+code_execution:
+  max_session_kernels: 16
+  kernel_idle_timeout: 86400
+curator:
+  # Skills change only when the agent edits them with skill_manage.
+  enabled: false
+kanban:
+  auto_decompose: false
+cron:
+  mirror_delivery: true
+session_search:
+  cross_profile_reads: true
+skills:
+  creation_nudge_interval: 10
+plugins:
+  load_timeout_seconds: 120
+logging:
+  max_size_mb: 10
+  backup_count: 5
+lsp:
+  idle_timeout: 3600.0
+
+# ── Media and web ───────────────────────────────────────────────────────────────────────
+image_gen:
+  provider: openai-codex
+  model: gpt-image-2-high
+  use_gateway: false
+video_gen:
+  provider: xai
+  model: grok-imagine-video-1.5-preview
+  use_gateway: false
+x_search:
+  model: grok-4.7
+  reasoning_effort: high
+  timeout_seconds: 900
+web:
+  backend: exa
+  search_backend: exa
+  extract_backend: firecrawl
+  use_gateway: false
+tts:
+  provider: openai

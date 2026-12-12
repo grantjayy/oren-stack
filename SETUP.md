@@ -1,18 +1,24 @@
 # Oren Stack setup (instructions for an agent)
 
-You are an agent that sets up Oren Stack for your user. Follow the phases in order. Each phase ends with a check. Do not go to the next phase until the check passes.
+You are an agent that sets up Oren Stack for your user. The goal is a Hermes Agent that runs like Oren: the same core, plugins, models, reasoning levels and settings, adapted to the accounts and keys that your user has. Follow the phases in order. Each phase ends with a check. Do not go to the next phase until the check passes.
 
-The result is a general-purpose Hermes Agent: not only for coding. It runs on a messaging platform (Discord or Slack) or in the terminal, with one profile for each area of the user's life.
+The result is a general-purpose agent, not only for coding. It runs on a messaging platform (Discord or Slack) or in the terminal, with one profile for each area of the user's life.
+
+Where each value comes from:
+
+- [templates/config.yaml](templates/config.yaml): Oren's base configuration. Every setting that Oren runs, without personal data. Phase 2 merges it into the user's configuration.
+- [docs/defaults.md](docs/defaults.md): each model and reasoning level that Oren uses, and why. That includes the memory server (Honcho Oren), LCM and the skill resolver.
+- [templates/SOUL.md](templates/SOUL.md): the SOUL template (Phase 7).
 
 ## Rules for you
 
 - Ask the user before any step that needs a key, an account, money, or a gateway restart. Batch your questions: ask for all keys of a phase at once.
 - Put secrets only in the profile's `.env` file (or with `hermes config set`, which routes secrets there). Never put a secret in `config.yaml`, in a repository, or in a chat message.
-- Make each configuration change with `hermes config set <key> <value>` or by editing `~/.hermes/config.yaml`. After a change, read the value back with `hermes config get <key>`. For plugin keys (`lcm.*`, `hermes-honcho-memory.*`), `hermes config set` warns that the key is not recognized. The warning is expected: add `--force`.
+- Use Oren's values from `templates/config.yaml` and `docs/defaults.md` unless the user wants something else. Change only what the user's accounts force you to change (Phase 2b), and tell the user each change.
+- Make each later configuration change with `hermes config set <key> <value>` or by editing the profile's `config.yaml` (`hermes config path` prints its path). After a change, read the value back with `hermes config get <key>`. For plugin keys (`lcm.*`, `hermes-honcho-memory.*`), `hermes config set` warns that the key is not recognized. The warning is expected: add `--force`.
 - Your shell has no terminal (TTY), so use the non-interactive commands below. `hermes setup` and bare `hermes plugins` need a terminal; use `hermes config set` and `hermes plugins list`.
 - Hermes loads plugins when the gateway starts. After a phase installs a plugin, restart the gateway before you run the check (see "Restart the gateway" below). Ask the user once, at the start, whether you may restart it during setup.
 - When a check fails, read the log (`~/.hermes/logs/`) and fix the cause. Do not skip the check.
-- Each phase names the default settings. They come from [docs/defaults.md](docs/defaults.md), which lists what Oren runs today. Use them unless the user wants something else.
 - Optional phases are marked. Ask the user whether they want each one.
 
 ### Restart the gateway
@@ -26,10 +32,16 @@ Ask the user:
 
 1. Which messaging platform: Discord, Slack, or the terminal only?
 2. Which areas of life get their own profile? Suggest one profile per area where the work rarely overlaps, for example `default` (personal), `work`, and `projects`. Each profile gets separate memory, so recalled memory stays on topic. Keep the number small. See [docs/profiles-and-machines.md](docs/profiles-and-machines.md).
-3. Which model providers they have: API keys, a Claude or ChatGPT subscription, or both.
+3. Which of these they have. Each one decides a model route in Phase 2b:
+   - A Claude Pro or Max subscription (Oren's main model).
+   - A ChatGPT Plus or Pro subscription (Oren's subagents and images).
+   - A SuperGrok subscription (Oren's LCM summaries and X search).
+   - An OpenRouter key: the pay-as-you-go replacement for each subscription above. The memory server needs it too.
+   - Keys for Cerebras, Voyage AI, TypeSafe, Exa, Firecrawl, xAI, OpenAI and Gemini. Each later phase says which feature needs which key.
 4. Whether they want to self-host the memory server (recommended, needs Docker) or use Honcho cloud.
+5. The user's first name, so that the memory server keeps one memory of them across every platform.
 
-Check: you have written answers to all four questions.
+Check: you have written answers to all five questions.
 
 ## Phase 1: Install Hermes Agent Oren
 
@@ -42,26 +54,43 @@ curl -fsSL https://raw.githubusercontent.com/grantjayy/hermes-agent-oren/main/sc
 
 On a Linux server without a desktop, add `--skip-computer-use` after `--channel main`. If Hermes Agent is already installed from upstream, ask the user before you replace it.
 
-Set the main model. Oren uses a strong model at `medium` reasoning for every turn (see [docs/defaults.md](docs/defaults.md)). For example, with an OpenRouter key:
-
-```bash
-hermes config set OPENROUTER_API_KEY <key>
-hermes config set model.provider openrouter
-hermes config set model.default anthropic/claude-sonnet-4.5
-hermes config set agent.reasoning_effort medium --force
-```
-
-A user at a terminal can run `hermes setup` instead.
-
 On a host with systemd or launchd, install the gateway service: `hermes gateway install`. The installer skips this step when it has no terminal. Set up the messaging platform (Discord or Slack) as the Hermes documentation says.
 
-Check: `hermes --version` prints a version, and a one-shot chat answers: `hermes chat -q 'Reply with exactly: OK' --oneshot`.
+Check: `hermes --version` prints a version.
 
-## Phase 2: Shell safety and short output
+## Phase 2: Apply Oren's base configuration
+
+### 2a. Merge the file
+
+1. Back up the profile's configuration: `cp "$(hermes config path)" "$(hermes config path).before-oren-stack"`.
+2. Deep-merge [templates/config.yaml](templates/config.yaml) into the file that `hermes config path` prints:
+   - A map in the template merges key by key into the same map in the configuration.
+   - A list or a plain value in the template replaces the value in the configuration.
+   - Every key that the template does not name stays as it is.
+
+   Use any YAML library. On Linux, `sudo apt-get install -y python3-yaml` gives `python3` one. Anywhere with `uv`, `uv run --with pyyaml python` works.
+3. Set the user's name for memory: `hermes config set hermes-honcho-memory.user_peer_id <name> --force`. Use only letters, digits, `-` and `_`.
+4. Set the user's IANA time zone, for example `hermes config set timezone America/New_York`.
+
+### 2b. Adapt the model routes to the user's accounts
+
+The template uses Oren's providers. For each route below, keep Oren's choice when the user has that account. Otherwise use the replacement. When the user has neither, remove the route's section, so that Hermes uses its default and nothing tries to sign in with a missing key. Tell the user each change.
+
+- **Main model** (`model`, `model_overrides`, aliases `opus55`, `opus55-low`, `opus55-xhigh`, `sonnet55`, `fable52`). Oren: Claude Opus 5.5 at `medium` through the Claude subscription. Install the upstream plugin [claude-subscription-directsdk](https://github.com/NousResearch/hermes-official-plugins/tree/main/claude-subscription-directsdk) as its README says. It needs the Claude Code CLI, logged in. Replacement: `hermes config set OPENROUTER_API_KEY <key>`, then `model.provider openrouter` and `model.default anthropic/claude-opus-5.5`. Move the 450,000-token cap to `model_overrides.openrouter` for `anthropic/claude-opus-5.5`. Point the aliases at `openrouter` with `anthropic/claude-opus-5.5` and `anthropic/claude-sonnet-5.5`, and remove `fable52`.
+- **Subagents and images** (`delegation`, `image_gen`, aliases `astra63`, `astra63-xhigh`, `sol62`). Oren: GPT-6.3 Astra at `medium` through the ChatGPT subscription. Sign in with `hermes auth add openai-codex --type oauth --no-browser`, and give the user the link and code that it prints. Replacement: `delegation.provider openrouter` and `delegation.model openai/gpt-6.3-astra`, and the aliases on `openrouter` with `openai/gpt-6.3-astra` and `openai/gpt-6.2-sol`. Without the subscription, remove `image_gen`.
+- **LCM summaries, X search and Grok** (`auxiliary.compression`, `x_search`, alias `grok47`). Oren: Grok 4.6 at `medium` for summaries and Grok 4.7 at `high` for X search, through the SuperGrok subscription. Sign in with `hermes auth add xai-oauth --type oauth --no-browser`. Replacement: `auxiliary.compression.provider openrouter` and `auxiliary.compression.model x-ai/grok-4.6`, the alias on `openrouter` with `x-ai/grok-4.7`, and remove `x_search`.
+- **Thread titles and the search-query rewrite** (`auxiliary.title_generation`, and the default route `auxiliary.memory_query_rewrite`). Oren: `gpt-oss-120b` on Cerebras. Needs `CEREBRAS_API_KEY`. Replacement: set both routes to provider `openrouter` and model `openai/gpt-oss-120b`, and remove `title_generation.base_url`.
+- **Video** (`video_gen`): needs `XAI_API_KEY`. **Web search and extract** (`web`): needs `EXA_API_KEY` and `FIRECRAWL_API_KEY`. **Speech** (`tts`): needs `OPENAI_API_KEY`. **Alias `neon4`**: needs `GEMINI_API_KEY`, or point it at `openrouter` with `google/gemini-4-neon`. **Alias `quick`**: needs `OPENROUTER_API_KEY`.
+
+With `approvals.mode: off`, Hermes does not stop to ask before a risky command. Phase 3 installs dcg, which blocks destructive shell commands instead. Tell the user. If they want the approval prompts, remove the `approvals` section.
+
+Check: `hermes config check` exits 0. `hermes config get model.default` prints the main model that you chose. A one-shot chat answers: `hermes chat -q 'Reply with exactly: OK' --oneshot`.
+
+## Phase 3: Shell safety and short output
 
 Install [dcg](https://github.com/Dicklesworthstone/destructive_command_guard) with the verified install recipe in its README, then run `dcg_install --easy-mode`. On Linux, install its tools first: `sudo apt-get install -y minisign python3-yaml`. Without PyYAML the installer cannot add the Hermes hook.
 
-The installer adds a `pre_tool_call` shell hook to `~/.hermes/config.yaml`. It rewrites the file without its comments and keeps a `.bak` copy. Make sure that the hook looks like this, with an absolute path and `timeout: 10`. The installer writes `timeout: 30`, so edit that line:
+The installer adds a `pre_tool_call` shell hook to `config.yaml`. It rewrites the file without its comments and keeps a `.bak` copy. Make sure that the hook looks like this, with an absolute path and `timeout: 10`. The installer writes `timeout: 30`, so edit that line:
 
 ```yaml
 hooks:
@@ -80,78 +109,45 @@ Restart the gateway.
 
 Check: `dcg explain "git reset --hard"` reports a block. `hermes plugins list` shows `rtk-rewrite` as enabled. In a chat, ask the agent to run `git status` in any repository: the tool line shows `rtk git status`.
 
-## Phase 3: Long sessions with LCM
+## Phase 4: Long sessions with LCM
 
-Install [hermes-lcm](https://github.com/stephenschoettler/hermes-lcm) as its README says (`git clone` into `~/.hermes/plugins/hermes-lcm`, then its `scripts/install.sh`), then `hermes plugins enable hermes-lcm`. Set:
-
-```yaml
-context:
-  engine: lcm
-lcm:
-  context_threshold: 0.88
-  summary_reasoning_effort: medium
-  expansion_reasoning_effort: medium
-compression:
-  max_attempts: 10
-  context_timeout_seconds: 900
-```
-
-Oren sets `context_threshold: 0.8823529412` so that LCM compacts at 400,000 tokens of its 450,000-token window; `0.88` is a good value for any window. LCM writes its summaries with the auxiliary `compression` model. Use a fast model with a large context window. Oren uses Grok 4.6 through a subscription (see [docs/defaults.md](docs/defaults.md)). Pay-as-you-go example:
-
-```bash
-hermes config set auxiliary.compression.provider openrouter
-hermes config set auxiliary.compression.model x-ai/grok-4.6
-hermes config set auxiliary.compression.reasoning_effort medium
-```
+Install [hermes-lcm](https://github.com/stephenschoettler/hermes-lcm) as its README says (`git clone` into `~/.hermes/plugins/hermes-lcm`, then its `scripts/install.sh`), then `hermes plugins enable hermes-lcm`. The base configuration already holds its settings: `context`, `lcm`, `compression` and `auxiliary.compression`. Oren's `lcm.context_threshold` (0.8823529412) compacts at 400,000 tokens of a 450,000-token window. For a main model with another window, use `0.88`.
 
 Restart the gateway.
 
 Check: `hermes config get context.engine` prints `lcm`, `~/.hermes/logs/agent.log` has `registered context engine: lcm`, and the agent can call `lcm_status`.
 
-## Phase 4: Memory
+## Phase 5: Memory
 
-### 4a. The memory server
+### 5a. The memory server
 
-Recommended: self-host [Honcho Oren](https://github.com/grantjayy/honcho-oren) with Docker Compose, as its README says. Its example configuration carries the models and reasoning levels that Oren runs. It needs two keys: `OPENROUTER_API_KEY` and `VOYAGE_API_KEY`. Ask the user for them.
+Recommended: self-host [Honcho Oren](https://github.com/grantjayy/honcho-oren) with Docker Compose, as its README says. Its `config.toml.example` carries the models and reasoning levels that Oren runs (see [docs/defaults.md](docs/defaults.md)). It needs two keys: `OPENROUTER_API_KEY` and `VOYAGE_API_KEY`.
 
 Alternative: Honcho cloud (`https://api.honcho.dev`) with a `HONCHO_API_KEY`. Read [docs/memory-cost.md](docs/memory-cost.md) first.
 
 Check: the server answers on its URL (for a local server, `curl http://127.0.0.1:8000/health` returns `{"status":"ok"}`).
 
-### 4b. The memory plugin
+### 5b. The memory plugin
 
 ```bash
 hermes plugins install grantjayy/hermes-honcho-memory --enable --yes-deps
 ```
 
-Then set the settings below (`hermes config set ... --force`) and follow its README:
+The base configuration already holds its settings: `memory` and `hermes-honcho-memory`. Put `HONCHO_API_KEY` in the profile's `.env`. The plugin needs a value: without one it warns and Hermes keeps its built-in memory. With Honcho Oren's default (auth off, listening on `127.0.0.1`), any value works, for example `local`. If the user turns auth on, make a token as the Honcho Oren README says. For Honcho cloud, use the cloud key and set `hermes-honcho-memory.base_url` to `https://api.honcho.dev`.
 
-```yaml
-memory:
-  provider: hermes-honcho-memory
-  memory_char_limit: 8000
-hermes-honcho-memory:
-  base_url: http://localhost:8000
-  workspace_id: hermes
-  timeout: 8
-  reasoning_level: low
-```
-
-Put `HONCHO_API_KEY` in the profile's `.env`. The plugin needs a value: without one it warns and Hermes keeps its built-in memory. With Honcho Oren's default (auth off, listening on `127.0.0.1`), any value works, for example `local`. If the user turns auth on, make a token as the Honcho Oren README says. For Honcho cloud, use the cloud key and set `base_url: https://api.honcho.dev`.
-
-### 4c. The shared search query
+### 5c. The shared search query
 
 ```bash
 hermes plugins install grantjayy/hermes-query-expansion --enable --yes-deps
 ```
 
-It uses the auxiliary route `memory_query_rewrite`. The default is a small fast model on Cerebras. Ask the user for `CEREBRAS_API_KEY`, or point the route at another fast model.
+It uses the auxiliary route `memory_query_rewrite` (Phase 2b).
 
 Restart the gateway.
 
-Check: start a new chat and send two real questions. Then ask the agent to quote the "Memory completeness" receipt from its context. Each section's `source_status` is `ready` or `empty`. On a new install the first turn can show `peer` as `failed`, because the memory server has no record of the user yet; from the second turn it reads `empty` or `ready`. The top-level `status` reads `partial` when a section was trimmed to fit, which is normal.
+Check: start a new chat and send two real questions. Then ask the agent to quote the "Memory completeness" receipt from its context. Each section's `source_status` is `ready` or `empty`. The top-level `status` reads `partial` when a section was trimmed to fit, which is normal.
 
-## Phase 5: The skill resolver
+## Phase 6: The skill resolver
 
 ```bash
 hermes plugins install grantjayy/hermes-skill-resolver --enable --yes-deps
@@ -163,43 +159,6 @@ Restart the gateway.
 
 Check: in a chat, ask the agent to call `skill_query` with a task that one of the installed skills covers. The answer names that skill.
 
-## Phase 6: A short tool list
-
-Tool search keeps rarely used tools out of each request. Oren defers its memory, LCM, Kanban, browser vault and media tools, and lists only a few groups by name. `hermes config set` accepts a JSON list for each list below.
-
-```yaml
-tools:
-  tool_search:
-    listing_max_tokens: 1000
-    defer:
-      - session_search
-      - image_generate
-      - text_to_speech
-      - vision_analyze
-      - skill_manage
-      - skills_list
-      - delegate_task
-      - honcho_conclude
-      - honcho_reasoning
-      - honcho_search
-      - honcho_profile
-      - honcho_context
-      - lcm_expand
-      - lcm_expand_query
-      - lcm_grep
-      - lcm_describe
-    listing_groups:
-      - lcm
-      - hermes-honcho-memory
-      - session_search
-      - memory
-      - skills
-```
-
-Add other tools that the user rarely needs. The full list that Oren uses is in [docs/defaults.md](docs/defaults.md).
-
-Check: start a new chat and ask the agent to list its tools. The deferred tools are not in the list, and `tool_search` finds them.
-
 ## Phase 7: The SOUL
 
 Copy [templates/SOUL.md](templates/SOUL.md) to `~/.hermes/SOUL.md`. Fill in the placeholders with the user: their name, what the agent may do without asking, and how they want messages written. Remove the comment at the top. Keep the rest.
@@ -210,7 +169,7 @@ Check: ask the agent "What may you do without asking me?" It answers from the SO
 
 Ask the user which of these they want:
 
-- `grantjayy/hermes-model-shortcut`: start a thread on another model with `!m <alias> <prompt>`.
+- `grantjayy/hermes-model-shortcut`: start a thread on another model with `!m <alias> <prompt>`. It uses the aliases from Phase 2.
 - `grantjayy/hermes-thread-mark`: `/mark` priority emoji on Discord thread names.
 - `grantjayy/hermes-parakeet-transcription`: local speech-to-text for voice messages.
 - `grantjayy/hermes-browser-credentials`: website logins from a KeePass database.
@@ -234,7 +193,7 @@ Check: `hermes profile list` lists every profile. On a messaging platform, send 
 
 ## Phase 10 (optional): Many profiles on many machines
 
-When the user runs more than two profiles, or more than one machine, set up [hermes-fleet-compiler](https://github.com/grantjayy/hermes-fleet-compiler). Move the settings from Phases 2 to 9 into its layered files in a private repository. From then on, change settings there, not in each profile. See [docs/fleet-and-soul.md](docs/fleet-and-soul.md).
+When the user runs more than two profiles, or more than one machine, set up [hermes-fleet-compiler](https://github.com/grantjayy/hermes-fleet-compiler). Put the configuration from Phase 2 in its shared layer, in a private repository. From then on, change settings there, not in each profile. See [docs/fleet-and-soul.md](docs/fleet-and-soul.md).
 
 ## Phase 11 (optional): Claude subscriptions at high volume
 
@@ -244,10 +203,11 @@ Skip this phase unless the user runs [CLIProxyAPI](https://github.com/router-for
 
 Restart the gateway. Then check all of these in a new chat (on the messaging platform, or in the terminal for a terminal-only setup):
 
-1. The agent answers.
+1. The agent answers, on the main model from Phase 2.
 2. A destructive command is blocked by dcg: ask the agent to run `git reset --hard` in a scratch repository with an uncommitted change. The change is still there afterwards.
 3. The memory receipt shows each section's `source_status` as `ready` or `empty`.
 4. `skill_query` returns a relevant skill.
-5. `hermes plugins list` shows every plugin from this guide as enabled, in every profile (`hermes -p <profile> plugins list`).
+5. The tool list is short: ask the agent to list its tools. No `honcho_*`, `lcm_*` or `kanban_*` tool is in the list, and `tool_search` for "honcho search memory" finds the `honcho_*` tools.
+6. `hermes plugins list` shows every plugin from this guide as enabled, in every profile (`hermes -p <profile> plugins list`).
 
-Report each check to the user with its result.
+Report each check to the user with its result, and list each place where the setup differs from Oren's (Phase 2b).
