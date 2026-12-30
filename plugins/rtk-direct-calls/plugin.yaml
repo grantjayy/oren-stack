@@ -1,0 +1,8 @@
+name: rtk-direct-calls
+version: "1.0.0"
+description: Runs RTK's own Hermes plugin for direct terminal calls only, so scripts get full command output.
+author: Oren Stack
+hooks:
+  - pre_tool_call
+provides_hooks:
+  - pre_tool_call

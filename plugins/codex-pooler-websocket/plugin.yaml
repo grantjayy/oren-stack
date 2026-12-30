@@ -1,0 +1,6 @@
+name: codex-pooler-websocket
+version: "1.0.0"
+description: Names the chat in each Codex Pooler request, so Pooler carries the chat over one WebSocket to OpenAI.
+author: Oren Stack
+provides_middleware:
+  - llm_request
