@@ -97,7 +97,7 @@ The template uses Oren's providers. For each route below, keep Oren's choice whe
 
 [Codex Pooler](https://github.com/icoretech/codex-pooler) is a self-hosted gateway. It holds the logins of one or more ChatGPT subscriptions and gives Hermes one API key and one endpoint. It picks an account with quota for each request, keeps a session on one account so the prompt cache works, and logs usage without storing prompts. Oren sends all its GPT traffic through it. Set it up when the user has a ChatGPT subscription and an always-on machine with Docker. With one account it still isolates the login; with several it adds their quotas together.
 
-1. Deploy it with Docker Compose as its README says, on an always-on machine. Each Hermes machine must reach it: on the same machine at `http://localhost:4000/v1`, or over a private network.
+1. Deploy it with Docker Compose as its README says, on an always-on machine. The image tag is the bare version number: release `codex-pooler-v0.18.5` is image `0.18.5`. Limit the port as "Honcho through Codex Pooler" in [docs/defaults.md](docs/defaults.md) shows. Each Hermes machine must reach it: on the same machine at `http://localhost:4000/v1`, or over a private network.
 2. In its web console, add each ChatGPT account, create a Pool, and create a Pool API key for Hermes.
 3. `hermes config set CODEX_POOLER_API_KEY <pool key>`. If the address differs, `hermes config set providers.codex-pooler.base_url <address>/v1`.
 4. Make the Pooler the only program that holds each account's ChatGPT login. A second login on the same account (for example the Codex CLI's own `codex login`) refreshes the same tokens, and the two log each other out. Point other tools, such as the Codex CLI, at the Pooler with their own Pool keys. The base configuration sets `auth.adopt_external_logins: false` so Hermes does not borrow those logins either.
@@ -246,7 +246,7 @@ When the user runs more than two profiles, or more than one machine, set up [her
 
 [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) holds the Claude login in one local service. Hermes, GBrain and other tools on the machine then share it through one local key, and a second Claude account can join later without a change in any of them. Oren runs this. One person with one account and only Hermes does not need it: the upstream plugin is simpler.
 
-With CLIProxyAPI, use [hermes-claude-pooled](https://github.com/grantjayy/hermes-claude-pooled) in place of the upstream Claude subscription plugin, as its README says. Tell the user to read Anthropic's terms, which that README links, before they put a subscription behind a proxy.
+With CLIProxyAPI, use [hermes-claude-pooled](https://github.com/grantjayy/hermes-claude-pooled) in place of the upstream Claude subscription plugin, as its README says. Hermes' plugin scanner stops the install with a caution, because the plugin handles a login and starts processes. Tell the user, and add `--force` after their yes. Tell the user to read Anthropic's terms, which that README links, before they put a subscription behind a proxy.
 
 ## Phase 11b (optional): GBrain, a searchable library of the user's past
 
