@@ -12,7 +12,7 @@ It is the setup behind Oren, a personal agent that runs more than 25 parallel wo
 
 1. **Memory that stays on topic and costs no model call per turn.** Each Hermes profile has its own memory lane. Every turn gets one budgeted memory block from search calls. No automatic dialectic (model) calls run, so memory does not grow your bill with every message.
 2. **The right skill on every turn.** Stock Hermes lists every skill in the system prompt with a short description. With hundreds of skills, the agent often loads the wrong one. The skill resolver reads every skill in full, ranks them against each message, and shows the agent only the few that fit, or nothing.
-3. **One search query that every consumer shares.** A small fast model rewrites each message into one standalone search query ("do that again" becomes what "that" was). Memory and skills both use it.
+3. **A search query that understands "that".** A small fast model rewrites each message into one standalone search query ("do that again" becomes what "that" was). Memory lookups use it.
 4. **Long sessions that keep their facts.** Lossless context management (LCM) summarizes old turns into a searchable tree instead of dropping them. The agent can expand any summary back to the exact source.
 5. **A short tool list.** Rarely used tools stay out of the request. The agent finds them with `tool_search` when it needs them.
 6. **A safe, compact shell.** A guard blocks destructive commands before they run. A filter shortens command output before the model reads it.
@@ -23,12 +23,11 @@ It is the setup behind Oren, a personal agent that runs more than 25 parallel wo
 
 Oren runs these models today. [docs/defaults.md](docs/defaults.md) has every route with its reasoning level and the reason for it, and [templates/config.yaml](templates/config.yaml) is the base configuration that the setup guide applies.
 
-- **Main model:** GPT-6.3 Astra, reasoning `high`, through [Codex Pooler](https://github.com/icoretech/codex-pooler), which pools ChatGPT subscriptions. Its window is capped at 272,000 tokens to use fewer subscription tokens.
-- **Subagents:** GPT-6.3 Astra, `medium`, through the same Pooler route.
-- **Claude models:** Opus 5.5 and Fable 5.2 through the Claude subscription, as `/model` aliases, with the window capped at 450,000 tokens.
-- **LCM summaries:** Grok 4.6, `medium`, with a 1,000,000-token window.
+- **Main model:** Claude Opus 5.6, reasoning `high`, through the Claude subscription, with the window capped at 450,000 tokens.
+- **Subagents:** the agent picks from a list of named routes. The default is GPT-6.3 Astra, `medium`, through [Codex Pooler](https://github.com/icoretech/codex-pooler), which pools ChatGPT subscriptions.
+- **LCM summaries:** GPT-6.3 Astra, `low`, through the same Pooler. Claude Sonnet 5.6 and Grok 4.6 are the backups.
 - **Search-query rewrite and thread titles:** `gpt-oss-120b` on Cerebras.
-- **Memory server (Honcho Oren):** Voyage `voyage-4-large` embeddings. Muse Spark 1.2 (`medium`) saves facts from each message. Muse Wonder (`high`) answers only when the agent calls `honcho_reasoning`. Background consolidation uses Muse Spark 1.3 and GPT-6 Luna, both `high`.
+- **Memory server (Honcho Oren):** Voyage `voyage-4-large` embeddings. GPT-6.3 Astra (`high`) saves facts from each message and consolidates them in the background, through the Pooler. Muse Wonder (`high`) answers only when the agent calls `honcho_reasoning`. The public example runs the background work on OpenRouter instead.
 - **Skill resolver:** Voyage `voyage-4-large` embeddings and `rerank-2.5`, then a TypeSafe `jev` relevance check.
 
 Each subscription route (Claude, ChatGPT, SuperGrok) has a pay-as-you-go replacement on OpenRouter. The setup guide picks one for each account that you do not have.
@@ -50,34 +49,35 @@ flowchart TB
         lcm["LCM<br/>summarizes old turns"]
         sub["Subagents and Kanban workers"]
         prof --> qx
+    prof --> skr
         qx --> mem
-        qx --> skr
-        mem --> main
+            mem --> main
         skr --> main
         main --> shell
         main --> sub
-        main -. context near 240k .-> lcm
+        main -. context near 380k .-> lcm
     end
 
-    claude[["Claude subscription<br/>Opus 5.5 and Fable 5.2 aliases"]]
+    claude[["Claude subscription<br/>Opus 5.6"]]
     pooler[["Codex Pooler<br/>pool of ChatGPT subscriptions<br/>GPT-6.3 Astra"]]
-    grok[["SuperGrok<br/>Grok 4.6, medium"]]
+    grok[["SuperGrok<br/>X search, backup summaries"]]
     cerebras[["Cerebras<br/>gpt-oss-120b"]]
     voyage[["Voyage + TypeSafe<br/>embeddings, rerank, relevance check"]]
     honcho[("Honcho Oren<br/>memory server")]
-    orouter[["OpenRouter<br/>Muse models for memory"]]
+    orouter[["OpenRouter<br/>pay-as-you-go routes"]]
     fleet["Fleet compiler (optional)<br/>builds each profile's<br/>config.yaml and SOUL.md"]
 
     you --> prof
     qx --> cerebras
     mem <--> honcho
-    honcho --> orouter
+    honcho --> pooler
+    honcho -. backup .-> orouter
     honcho --> voyage
     skr --> voyage
-    main <--> pooler
-    main -. aliases .-> claude
+    main <--> claude
     sub <--> pooler
-    lcm --> grok
+    lcm --> pooler
+    lcm -. backup .-> grok
     fleet -. builds .-> prof
 ```
 
@@ -86,12 +86,12 @@ What happens on one message:
 1. **Profile.** The gateway picks the profile for the channel (`gateway.profile_routes`). The profile sets the SOUL, the settings and the memory lane.
 2. **Search query.** Query expansion asks a small fast model (`gpt-oss-120b` on Cerebras) to rewrite the message into one standalone search query, using the earlier turns.
 3. **Memory.** The memory plugin sends that query to Honcho Oren and gets three things back: recent activity from the profile's other threads, facts that match the query, and observations about the user. It injects them as one block of at most 8,000 characters. No model runs for this step.
-4. **Skills.** The skill resolver uses the same query. Voyage embeddings find candidate skills, Voyage rerank orders them, and a TypeSafe relevance check drops the ones that do not fit. The agent sees only the top few, or none. The SOUL tells it to load a skill before it does the work that the skill covers.
-5. **The turn.** The main model (GPT-6.3 Astra) answers with the SOUL, the memory block, the skills and a short tool list. Tools that it rarely needs stay out of the request; it finds them with `tool_search`.
+4. **Skills.** The skill resolver reads the message itself. A TypeSafe decision model (Jev) judges every skill by its name and description while Voyage embeddings search the full text. Jev then reads the best candidates and keeps the ones that fit. The agent sees only the top few, or none. The SOUL tells it to load a skill before it does the work that the skill covers.
+5. **The turn.** The main model (Claude Opus 5.6) answers with the SOUL, the memory block, the skills and a short tool list. Tools that it rarely needs stay out of the request; it finds them with `tool_search`.
 6. **Shell.** Every shell command passes dcg first, which blocks destructive commands. rtk then shortens the output before the model reads it.
-7. **Delegation.** Short side tasks go to subagents on GPT-6.3 Astra through Codex Pooler. Long or parallel work goes to Kanban workers: other Hermes profiles that run in the background.
-8. **After the turn.** The memory plugin writes the turn to Honcho. Honcho saves facts from it in the background with Muse Spark through OpenRouter, and from time to time merges and checks those facts (a "dream").
-9. **Long threads.** When a thread reaches about 400,000 tokens, LCM summarizes the oldest turns with Grok 4.6 into a searchable tree. The agent can expand any summary back to the exact messages.
+7. **Delegation.** Short side tasks go to subagents. The agent picks the model route for each one. Long or parallel work goes to Kanban workers: other Hermes profiles that run in the background.
+8. **After the turn.** The memory plugin writes the turn to Honcho. Honcho saves facts from it in the background with GPT-6.3 Astra through Codex Pooler, and from time to time merges and checks those facts (a "dream").
+9. **Long threads.** When a thread reaches about 380,000 tokens, LCM summarizes the oldest turns with GPT-6.3 Astra into a searchable tree. The agent can expand any summary back to the exact messages.
 
 All of these settings live in one configuration file per profile. [templates/config.yaml](templates/config.yaml) is Oren's base file. With many profiles or machines, the fleet compiler builds every profile's file and SOUL from one set of layered sources.
 
@@ -107,7 +107,10 @@ Plugins:
 - [hermes-honcho-memory](https://github.com/grantjayy/hermes-honcho-memory): the memory provider. One memory lane per profile, no automatic dialectic calls.
 - [hermes-skill-resolver](https://github.com/grantjayy/hermes-skill-resolver): ranks skills for each message and adds the `skill_query` tool.
 - [hermes-query-expansion](https://github.com/grantjayy/hermes-query-expansion): the shared search query for each turn.
-- [hermes-lcm](https://github.com/stephenschoettler/hermes-lcm): lossless context management (upstream, unchanged).
+- [hermes-lcm](https://github.com/grantjayy/hermes-lcm): lossless context management. Our fork of [upstream](https://github.com/stephenschoettler/hermes-lcm) adds fixes for many chats at once and summaries written ahead of time.
+- [plugins/codex-pooler-websocket](plugins/codex-pooler-websocket): keeps each chat on one Codex Pooler connection.
+- [plugins/rtk-direct-calls](plugins/rtk-direct-calls): shortens the output of direct commands only, so that scripts get the full output.
+- [advanced-delegation](https://github.com/NousResearch/hermes-official-plugins/tree/main/advanced-delegation) (official): named model routes for subagents.
 - [hermes-model-shortcut](https://github.com/grantjayy/hermes-model-shortcut): start a thread on any model with `!m <alias> <prompt>`.
 - [hermes-thread-mark](https://github.com/grantjayy/hermes-thread-mark): `/mark` puts priority emoji on Discord thread names.
 - [hermes-parakeet-transcription](https://github.com/grantjayy/hermes-parakeet-transcription): local speech-to-text for voice messages.
@@ -120,10 +123,11 @@ Tools:
 - [dcg](https://github.com/Dicklesworthstone/destructive_command_guard): blocks destructive shell commands.
 - [rtk](https://github.com/rtk-ai/rtk): shortens command output before the model reads it.
 - [Codex Pooler](https://github.com/icoretech/codex-pooler): one endpoint and key for a pool of ChatGPT subscriptions. Oren sends all its GPT traffic through it.
+- [GBrain](https://github.com/garrytan/gbrain): a searchable library of notes, old chats, mail and decisions.
 
 Optional:
 
-- [hermes-claude-pooled](https://github.com/grantjayy/hermes-claude-pooled): the Claude subscription provider for a pool of accounts behind [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI). Use it only for high-volume subscription use. Everyone else uses the upstream plugin.
+- [hermes-claude-pooled](https://github.com/grantjayy/hermes-claude-pooled): the Claude subscription provider for a pool of accounts behind [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI). Oren runs it. For one account and Hermes alone, the upstream plugin is simpler.
 
 ## Documents
 

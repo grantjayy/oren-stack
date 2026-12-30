@@ -34,8 +34,8 @@ Ask the user:
 2. Which areas of life get their own profile? Suggest one profile per area where the work rarely overlaps, for example `default` (personal), `work`, and `projects`. Each profile gets separate memory, so recalled memory stays on topic. Keep the number small. See [docs/profiles-and-machines.md](docs/profiles-and-machines.md).
 3. Which of these they have. Each one decides a model route in Phase 2b:
    - A Claude Pro or Max subscription (Oren's main model).
-   - One or more ChatGPT Plus or Pro subscriptions (Oren's subagents and images). Oren pools several through Codex Pooler (Phase 2c).
-   - A SuperGrok subscription (Oren's LCM summaries and X search).
+   - One or more ChatGPT Plus or Pro subscriptions (Oren's subagents, summaries, memory and images). Oren pools several through Codex Pooler (Phase 2c).
+   - A SuperGrok subscription (Oren's X search and a backup for summaries).
    - An OpenRouter key: the pay-as-you-go replacement for each subscription above. The memory server needs it too.
    - Keys for Cerebras, Voyage AI, TypeSafe, Exa, Firecrawl, xAI, OpenAI and Gemini. Each later phase says which feature needs which key.
 4. Whether they want to self-host the memory server (recommended, needs Docker) or use Honcho cloud.
@@ -85,25 +85,40 @@ Check: `hermes --version` prints a version.
 
 The template uses Oren's providers. For each route below, keep Oren's choice when the user has that account. Otherwise use the replacement. When the user has neither, remove the route's section, so that Hermes uses its default and nothing tries to sign in with a missing key. Tell the user each change.
 
-- **Main model** (`model`, `model_overrides`, aliases `opus55`, `opus55-low`, `opus55-xhigh`, `sonnet55`, `fable52`). Oren: Claude Opus 5.5 at `medium` through the Claude subscription. Install the upstream plugin [claude-subscription-directsdk](https://github.com/NousResearch/hermes-official-plugins/tree/main/claude-subscription-directsdk) as its README says. It needs the Claude Code CLI, logged in. Replacement: `hermes config set OPENROUTER_API_KEY <key>`, then `model.provider openrouter` and `model.default anthropic/claude-opus-5.5`. Move the 450,000-token cap to `model_overrides.openrouter` for `anthropic/claude-opus-5.5`. Point the aliases at `openrouter` with `anthropic/claude-opus-5.5` and `anthropic/claude-sonnet-5.5`, and remove `fable52`.
-- **Subagents** (`delegation`, `providers.codex-pooler`, aliases `astra63`, `astra63-xhigh`, `sol62`). Oren: GPT-6.3 Astra at `medium` through Codex Pooler, which pools ChatGPT subscriptions (Phase 2c). With one ChatGPT account and no Pooler: set `delegation.provider` and the three aliases to `openai-codex`. With no ChatGPT account: `delegation.provider openrouter` and `delegation.model openai/gpt-6.3-astra`, the aliases on `openrouter` with `openai/gpt-6.3-astra` and `openai/gpt-6.2-sol`. Without the Pooler, remove `providers.codex-pooler` and its `model_overrides` entries.
-- **Images** (`image_gen`). Oren: `gpt-image-2-high` through the ChatGPT subscription, signed in directly. Sign in with `hermes auth add openai-codex --type oauth --no-browser`, and give the user the link and code that it prints. Without a ChatGPT account, remove `image_gen`.
-- **LCM summaries, X search and Grok** (`auxiliary.compression`, `x_search`, alias `grok47`). Oren: Grok 4.6 at `medium` for summaries and Grok 4.7 at `high` for X search, through the SuperGrok subscription. Sign in with `hermes auth add xai-oauth --type oauth --no-browser`. Replacement: `auxiliary.compression.provider openrouter` and `auxiliary.compression.model x-ai/grok-4.6`, the alias on `openrouter` with `x-ai/grok-4.7`, and remove `x_search`.
-- **Thread titles and the search-query rewrite** (`auxiliary.title_generation`, and the default route `auxiliary.memory_query_rewrite`). Oren: `gpt-oss-120b` on Cerebras. Needs `CEREBRAS_API_KEY`. Replacement: set both routes to provider `openrouter` and model `openai/gpt-oss-120b`, and remove `title_generation.base_url`.
-- **Video** (`video_gen`): needs `XAI_API_KEY`. **Web search and extract** (`web`): needs `EXA_API_KEY` and `FIRECRAWL_API_KEY`. **Speech** (`tts`): needs `OPENAI_API_KEY`. **Alias `neon4`**: needs `GEMINI_API_KEY`, or point it at `openrouter` with `google/gemini-4-neon`. **Alias `quick`**: needs `OPENROUTER_API_KEY`.
+- **Main model** (`model`, `model_overrides`, aliases `opus56*`, `opus55`, `sonnet56`, `fable52`). Oren: Claude Opus 5.6 at `high` through the Claude subscription. Install the Claude Code CLI (`curl -fsSL https://claude.ai/install.sh | bash`, version 2.1.354 or newer). Then use one of two plugins. They share the provider name, so the configuration is the same: the upstream plugin with Claude Code logged in (`hermes plugins install claude-subscription-directsdk`), or the CLIProxyAPI route that Oren runs (Phase 11). Replacement without a Claude subscription: `hermes config set OPENROUTER_API_KEY <key>`, then `model.provider openrouter` and `model.default anthropic/claude-opus-5.6`. Move the 450,000-token cap to `model_overrides.openrouter` for `anthropic/claude-opus-5.6`. Point the aliases at `openrouter` with `anthropic/claude-opus-5.6`, `anthropic/claude-opus-5.5`, `anthropic/claude-sonnet-5.6` and `anthropic/claude-fable-5.2`.
+- **Subagents** (`delegation`, `providers.codex-pooler`, `providers.ember`, aliases `astra63*`, `sol62`). Oren: a list of named routes. The agent picks one for each subagent, and GPT-6.3 Astra at `medium` through Codex Pooler (Phase 2c) is the default. Remove each route in `delegation.backends.model_map.options` whose account the user does not have. `ember-high` costs money per use and needs `OPENROUTER_API_KEY`. With one ChatGPT account and no Pooler: set the provider of the GPT routes, `delegation.provider` and the aliases to `openai-codex`. With no ChatGPT account: use `openrouter` with `openai/gpt-6.3-astra` and `openai/gpt-6.2-sol`. Without the Pooler, remove `providers.codex-pooler` and its `model_overrides` entries.
+- **Images** (`image_gen`). Oren: `gpt-image-2-high` through Codex Pooler. With a ChatGPT account and no Pooler, set `image_gen.provider openai-codex`, remove `image_gen.openai`, and sign in with `hermes auth add openai-codex --type oauth --no-browser`. Without a ChatGPT account, remove `image_gen`.
+- **LCM summaries** (`auxiliary.compression`). Oren: GPT-6.3 Astra at `low` through Codex Pooler. Claude Sonnet 5.6 and Grok 4.6 take over when it fails. Remove each backup whose account the user does not have. Without a ChatGPT account, make Sonnet 5.6 the main entry: provider `claude-subscription-directsdk-experimental`, model `claude-sonnet-5-6`, and remove `extra_body`. Never leave this route on an account that does not work: LCM would then cut old messages without a summary.
+- **X search and Grok** (`x_search`, alias `grok47`). Oren: Grok 4.7 through the SuperGrok subscription. Sign in with `hermes auth add xai-oauth --type oauth --no-browser`. Replacement: the alias on `openrouter` with `x-ai/grok-4.7`, and remove `x_search`.
+- **Thread titles and the search-query rewrite** (`auxiliary.title_generation`, `auxiliary.memory_query_rewrite`). Oren: `gpt-oss-120b` on Cerebras. Needs `CEREBRAS_API_KEY`. The rewrite has a paid backup that needs `OPENROUTER_API_KEY`. Replacement: set both routes to provider `openrouter` and model `openai/gpt-oss-120b`, and remove `title_generation.base_url`.
+- **Video** (`video_gen`): needs `XAI_API_KEY`. **Web search and extract** (`web`): needs `EXA_API_KEY` and `FIRECRAWL_API_KEY`. **Speech** (`tts`): needs `OPENAI_API_KEY`. **Alias `carbon4`**: needs `GEMINI_API_KEY`, or point it at `openrouter` with `google/gemini-4-carbon`. **Alias `quick`**: needs `OPENROUTER_API_KEY`.
 
 ### 2c. Codex Pooler (for ChatGPT subscriptions)
 
 [Codex Pooler](https://github.com/icoretech/codex-pooler) is a self-hosted gateway. It holds the logins of one or more ChatGPT subscriptions and gives Hermes one API key and one endpoint. It picks an account with quota for each request, keeps a session on one account so the prompt cache works, and logs usage without storing prompts. Oren sends all its GPT traffic through it. Set it up when the user has a ChatGPT subscription and an always-on machine with Docker. With one account it still isolates the login; with several it adds their quotas together.
 
-1. Deploy it with Docker Compose as its README says, on an always-on machine. Each Hermes machine must reach it: on the same machine at `http://localhost:4000/v1`, or over a private network.
+1. Deploy it with Docker Compose as its README says, on an always-on machine. The image tag is the bare version number: release `codex-pooler-v0.18.5` is image `0.18.5`. Limit the port as "Honcho through Codex Pooler" in [docs/defaults.md](docs/defaults.md) shows. Each Hermes machine must reach it: on the same machine at `http://localhost:4000/v1`, or over a private network.
 2. In its web console, add each ChatGPT account, create a Pool, and create a Pool API key for Hermes.
 3. `hermes config set CODEX_POOLER_API_KEY <pool key>`. If the address differs, `hermes config set providers.codex-pooler.base_url <address>/v1`.
 4. Make the Pooler the only program that holds each account's ChatGPT login. A second login on the same account (for example the Codex CLI's own `codex login`) refreshes the same tokens, and the two log each other out. Point other tools, such as the Codex CLI, at the Pooler with their own Pool keys. The base configuration sets `auth.adopt_external_logins: false` so Hermes does not borrow those logins either.
 
 Check: `hermes chat -q 'Reply with exactly: OK' --oneshot --provider codex-pooler -m gpt-6.3-astra` answers `OK`, and the Pooler's request log shows the request from `Hermes-Agent`.
 
-### 2d. Approvals
+Then install the plugin that keeps each chat on one Pooler connection:
+
+```bash
+hermes plugins install "grantjayy/oren-stack#plugins/codex-pooler-websocket" --enable
+```
+
+### 2d. Subagent routes
+
+```bash
+hermes plugins install advanced-delegation --enable
+```
+
+This official plugin gives `delegate_task` the named routes from `delegation.backends.model_map`. Without it, every subagent runs on `delegation.model`.
+
+### 2e. Approvals
 
 With `approvals.mode: off`, Hermes does not stop to ask before a risky command. Phase 3 installs dcg, which blocks destructive shell commands instead. Tell the user. If they want the approval prompts, remove the `approvals` section.
 
@@ -128,13 +143,20 @@ A hook timeout of 30 seconds or more makes Hermes block every tool for 60 second
 
 Install [rtk](https://github.com/rtk-ai/rtk) (`brew install rtk`, or the install script in its README), then run `rtk init --agent hermes`. This adds the `rtk-rewrite` plugin, which rewrites shell commands such as `git status` to `rtk git status`, so the model reads a short summary instead of long output.
 
+A script that the agent runs needs the full output. Install the small plugin that limits rtk to direct commands, then turn off rtk's own copy. The new plugin loads that copy itself:
+
+```bash
+hermes plugins install "grantjayy/oren-stack#plugins/rtk-direct-calls" --enable
+hermes plugins disable rtk-rewrite
+```
+
 Restart the gateway.
 
-Check: `dcg explain "git reset --hard"` reports a block. `hermes plugins list` shows `rtk-rewrite` as enabled. In a chat, ask the agent to run `git status` in any repository: the tool line shows `rtk git status`.
+Check: `dcg explain "git reset --hard"` reports a block. `hermes plugins list` shows `rtk-direct-calls` as enabled and `rtk-rewrite` as disabled. In a chat, ask the agent to run `git status` in any repository: the tool line shows `rtk git status`.
 
 ## Phase 4: Long sessions with LCM
 
-Install [hermes-lcm](https://github.com/stephenschoettler/hermes-lcm) as its README says (`git clone` into `~/.hermes/plugins/hermes-lcm`, then its `scripts/install.sh`), then `hermes plugins enable hermes-lcm`. The base configuration already holds its settings: `context`, `lcm`, `compression` and `auxiliary.compression`. Oren's `lcm.context_threshold` (0.8823529412) compacts at 400,000 tokens of a 450,000-token window. For a main model with another window, use `0.88`.
+Install the [hermes-lcm fork](https://github.com/grantjayy/hermes-lcm) that Oren runs: `git clone https://github.com/grantjayy/hermes-lcm ~/.hermes/plugins/hermes-lcm`, then its `scripts/install.sh`, then `hermes plugins enable hermes-lcm`. It is [upstream hermes-lcm](https://github.com/stephenschoettler/hermes-lcm) plus fixes for many chats at once and summaries that are written ahead of time. Two settings in the base configuration need it. The base configuration already holds its settings: `context`, `lcm`, `compression` and `auxiliary.compression`. Oren's `lcm.context_threshold` (0.85) compacts at about 380,000 tokens of a 450,000-token window.
 
 Restart the gateway.
 
@@ -144,7 +166,9 @@ Check: `hermes config get context.engine` prints `lcm`, `~/.hermes/logs/agent.lo
 
 ### 5a. The memory server
 
-Recommended: self-host [Honcho Oren](https://github.com/grantjayy/honcho-oren) with Docker Compose, as its README says. Its `config.toml.example` carries the models and reasoning levels that Oren runs (see [docs/defaults.md](docs/defaults.md)). It needs two keys: `OPENROUTER_API_KEY` and `VOYAGE_API_KEY`.
+Recommended: self-host [Honcho Oren](https://github.com/grantjayy/honcho-oren) with Docker Compose, as its README says. Its `config.toml.example` carries a complete pay-as-you-go setup. It needs two keys: `OPENROUTER_API_KEY` and `VOYAGE_API_KEY`.
+
+With Codex Pooler (Phase 2c), move the background work to the ChatGPT subscription, as Oren does. See "Honcho through Codex Pooler" in [docs/defaults.md](docs/defaults.md). Do this before you import old chats, because each imported message is background work.
 
 Alternative: Honcho cloud (`https://api.honcho.dev`) with a `HONCHO_API_KEY`. Read [docs/memory-cost.md](docs/memory-cost.md) first.
 
@@ -218,9 +242,17 @@ Check: `hermes profile list` lists every profile. On a messaging platform, send 
 
 When the user runs more than two profiles, or more than one machine, set up [hermes-fleet-compiler](https://github.com/grantjayy/hermes-fleet-compiler). Put the configuration from Phase 2 in its shared layer, in a private repository. From then on, change settings there, not in each profile. See [docs/fleet-and-soul.md](docs/fleet-and-soul.md).
 
-## Phase 11 (optional): Claude subscriptions at high volume
+## Phase 11 (optional): The Claude subscription through CLIProxyAPI
 
-Skip this phase unless the user runs [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) in front of a pool of Claude subscription accounts and sends high volume. Then use [hermes-claude-pooled](https://github.com/grantjayy/hermes-claude-pooled) in place of the upstream Claude subscription plugin, as its README says. Everyone else uses the upstream plugin.
+[CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) holds the Claude login in one local service. Hermes, GBrain and other tools on the machine then share it through one local key, and a second Claude account can join later without a change in any of them. Oren runs this. One person with one account and only Hermes does not need it: the upstream plugin is simpler.
+
+With CLIProxyAPI, use [hermes-claude-pooled](https://github.com/grantjayy/hermes-claude-pooled) in place of the upstream Claude subscription plugin, as its README says. Hermes' plugin scanner stops the install with a caution, because the plugin handles a login and starts processes. Tell the user, and add `--force` after their yes. Tell the user to read Anthropic's terms, which that README links, before they put a subscription behind a proxy.
+
+## Phase 11b (optional): GBrain, a searchable library of the user's past
+
+[GBrain](https://github.com/garrytan/gbrain) keeps notes, old AI chats, mail and decisions as pages that the agent can search and cite. Honcho knows who the user is; GBrain finds what happened. Install it as its [INSTALL_FOR_AGENTS.md](https://github.com/garrytan/gbrain/blob/stable/INSTALL_FOR_AGENTS.md) says. Never install `gbrain` from npm: that is another package. Then register it with `gbrain setup hermes`.
+
+Check: `hermes mcp test gbrain` lists the tools, and in a new chat the agent finds a fact that you saved in an earlier one.
 
 ## Phase 12: Final check
 

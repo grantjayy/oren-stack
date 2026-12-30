@@ -24,7 +24,7 @@ With several agents and many sessions, these calls add up quickly.
 ## What Oren Stack does instead
 
 - [hermes-honcho-memory](https://github.com/grantjayy/hermes-honcho-memory) never calls dialectic by itself. Each turn it makes plain search and context calls and injects one block of at most 8,000 characters: recent activity from the profile's other threads, facts that match the turn's search query, and peer-wide observations. The agent can still call `honcho_reasoning`.
-- [hermes-query-expansion](https://github.com/grantjayy/hermes-query-expansion) writes that search query with one small fast model call per turn. The skill resolver uses the same query, so the call serves both.
+- [hermes-query-expansion](https://github.com/grantjayy/hermes-query-expansion) writes that search query with one small fast model call per turn.
 - [Honcho Oren](https://github.com/grantjayy/honcho-oren) runs on your own machine. You pay the model providers directly and choose cheap models for the background work. Its rerank step makes the facts that match a query more accurate, so a small memory block is enough.
 - One profile per area of life, not one agent per task. Each profile is one memory lane. Fewer, broader profiles cost less and remember more than many narrow agents.
 
